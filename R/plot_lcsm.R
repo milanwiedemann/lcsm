@@ -144,86 +144,38 @@ plot_lcsm <- function(lavaan_object,
                       edge.label.cex = 0.5,
                       # DoNotPlot = TRUE,
                       ...) {
-  if (is.null(layout) == TRUE) {
-    # Extract info for layout matrix from lavaan
+  lcsm <- match.arg(lcsm)
 
-    # Construct x
+  lavaan_pt <- NULL
+  if (is.null(layout) || isTRUE(lcsm_colours)) {
+    if (is.null(lavaan_syntax)) {
+      if (missing(lavaan_object) || is.null(lavaan_object)) {
+        stop("Either 'lavaan_object' or 'lavaan_syntax' must be provided.")
+      }
+      lavaan_pt <- as.data.frame(lavaan::parTable(lavaan_object), stringsAsFactors = FALSE)
+    } else {
+      lavaan_pt <- as.data.frame(lavaan::lavaanify(lavaan_syntax), stringsAsFactors = FALSE)
+    }
+    nodes <- extract_lcsm_nodes(lavaan_pt = lavaan_pt, lcsm = lcsm)
+  }
 
-    row_x_mani_vars_lavaanify <- lavaan::lavaanify(lavaan_syntax) %>%
-      dplyr::as_tibble() %>%
-      dplyr::filter(stringr::str_detect(rhs, "^x\\d")) %>%
-      dplyr::select(rhs) %>%
-      dplyr::distinct() %>%
-      dplyr::pull()
-
-    timepoints_x <- base::length(row_x_mani_vars_lavaanify)
-
-    row_x_latent_vars_lavaanify <- lavaan::lavaanify(lavaan_syntax) %>%
-      dplyr::as_tibble() %>%
-      dplyr::filter(stringr::str_detect(rhs, "^lx\\d")) %>%
-      dplyr::select(rhs) %>%
-      dplyr::distinct() %>%
-      dplyr::pull()
-
-    row_x_change_scores_lavaanify <- lavaan::lavaanify(lavaan_syntax) %>%
-      dplyr::as_tibble() %>%
-      dplyr::filter(stringr::str_detect(rhs, "^dx\\d")) %>%
-      dplyr::select(rhs) %>%
-      dplyr::distinct() %>%
-      dplyr::pull()
-
-    row_x_change_factors_lavaanify <- lavaan::lavaanify(lavaan_syntax) %>%
-      dplyr::as_tibble() %>%
-      dplyr::filter(stringr::str_detect(rhs, "^g\\d")) %>%
-      dplyr::select(rhs) %>%
-      dplyr::distinct() %>%
-      dplyr::pull()
-
-    change_factors_x_num <- length(row_x_change_factors_lavaanify)
-
-    # Construct Y
-
-    row_y_mani_vars_lavaanify <- lavaan::lavaanify(lavaan_syntax) %>%
-      dplyr::as_tibble() %>%
-      dplyr::filter(stringr::str_detect(rhs, "^y\\d")) %>%
-      dplyr::select(rhs) %>%
-      dplyr::distinct() %>%
-      dplyr::pull()
-
-    timepoints_y <- base::length(row_y_mani_vars_lavaanify)
-
-    row_y_latent_vars_lavaanify <- lavaan::lavaanify(lavaan_syntax) %>%
-      dplyr::as_tibble() %>%
-      dplyr::filter(stringr::str_detect(rhs, "^ly\\d")) %>%
-      dplyr::select(rhs) %>%
-      dplyr::distinct() %>%
-      dplyr::pull()
-
-    row_y_change_scores_lavaanify <- lavaan::lavaanify(lavaan_syntax) %>%
-      dplyr::as_tibble() %>%
-      dplyr::filter(stringr::str_detect(rhs, "^dy\\d")) %>%
-      dplyr::select(rhs) %>%
-      dplyr::distinct() %>%
-      dplyr::pull()
-
-    row_y_change_factors_lavaanify <- lavaan::lavaanify(lavaan_syntax) %>%
-      dplyr::as_tibble() %>%
-      dplyr::filter(stringr::str_detect(rhs, "^j\\d")) %>%
-      dplyr::select(rhs) %>%
-      dplyr::distinct() %>%
-      dplyr::pull()
-
-    change_factors_y_num <- length(row_y_change_factors_lavaanify)
-
-    # Create layout matrix
-
+  if (is.null(layout)) {
     if (lcsm == "univariate") {
-      # Create univariate layoiut matrix
+      timepoints_x <- length(nodes$x$mani)
+      change_factors_x_num <- length(nodes$x$cf)
 
-      row_x_mani_vars_layout <- row_x_mani_vars_lavaanify
-      row_x_latent_vars_layout <- row_x_latent_vars_lavaanify
-      row_x_change_scores_layout <- c(NA, row_x_change_scores_lavaanify)
-      row_x_change_factors_layout <- c(NA, row_x_change_factors_lavaanify, rep(NA, timepoints_x - 1 - change_factors_x_num))
+      row_x_mani_vars_layout <- nodes$x$mani
+      row_x_latent_vars_layout <- nodes$x$lts
+      row_x_change_scores_layout <- c(
+        NA,
+        nodes$x$lcs,
+        rep(NA, max(0L, timepoints_x - 1L - length(nodes$x$lcs)))
+      )
+      row_x_change_factors_layout <- c(
+        NA,
+        nodes$x$cf,
+        rep(NA, max(0L, timepoints_x - 1L - change_factors_x_num))
+      )
 
       layout_from_lavaan_syntax <- base::matrix(
         c(
@@ -236,123 +188,171 @@ plot_lcsm <- function(lavaan_object,
         nrow = 4,
         byrow = TRUE
       )
-
-
-      if (lcsm_colours == TRUE) {
-        lcsm_colour_matrix <- c(
-          rep("white", timepoints_x), # bottom 1
-          rep("#56C667FF", timepoints_x), # bottom 2
-          rep("#2D718EFF", timepoints_x - 1), # bottom 3
-          rep("#FDE725FF", 1) # bottom 4
-        )
-      } else if (lcsm_colours == FALSE) {
-        lcsm_colour_matrix <- "white"
-      }
-    } else if (lcsm == "bivariate") {
-      # Create bivariate layoiut matrix
-
-      # Create bivariate layout matrix
-      row_x_mani_vars_layout <- c(NA, NA, row_x_mani_vars_lavaanify)
-      row_x_latent_vars_layout <- c(NA, NA, row_x_latent_vars_lavaanify)
-      row_x_change_scores_layout <- c(NA, NA, NA, row_x_change_scores_lavaanify)
-      row_x_change_factors_layout <- c(NA, row_x_change_factors_lavaanify, rep(NA, timepoints_x + 1 - change_factors_x_num))
-
-
-      row_y_mani_vars_layout <- c(NA, NA, row_y_mani_vars_lavaanify)
-      row_y_latent_vars_layout <- c(NA, NA, row_y_latent_vars_lavaanify)
-      row_y_change_scores_layout <- c(NA, NA, NA, row_y_change_scores_lavaanify)
-      row_y_change_factors_layout <- c(NA, row_y_change_factors_lavaanify, rep(NA, timepoints_y + 1 - change_factors_y_num))
+    } else {
+      max_timepoints <- max(length(nodes$x$mani), length(nodes$y$mani))
+      rows_x <- build_bivariate_rows(nodes$x, max_timepoints)
+      rows_y <- build_bivariate_rows(nodes$y, max_timepoints)
 
       layout_from_lavaan_syntax <- base::matrix(
         c(
-          row_y_mani_vars_layout,
-          row_y_latent_vars_layout,
-          row_y_change_scores_layout,
-          row_y_change_factors_layout,
-          row_x_change_factors_layout,
-          row_x_change_scores_layout,
-          row_x_latent_vars_layout,
-          row_x_mani_vars_layout
+          rows_y$mani,
+          rows_y$lts,
+          rows_y$lcs,
+          rows_y$cf,
+          rows_x$cf,
+          rows_x$lcs,
+          rows_x$lts,
+          rows_x$mani
         ),
-        ncol = timepoints_x + 2,
+        ncol = max_timepoints + 2L,
         nrow = 8,
         byrow = TRUE
       )
-
-
-      if (lcsm_colours == TRUE) {
-        lcsm_colour_matrix <- c(
-          rep("white", timepoints_x), # bottom 1
-          rep("white", timepoints_x), # top 1
-          rep("#56C667FF", timepoints_x), # bottom 2
-          rep("#2D718EFF", timepoints_y - 1), # bottom 3
-          rep("#FDE725FF", 1), # bottom 4
-          rep("#56C667FF", timepoints_x), # top 2
-          rep("#2D718EFF", timepoints_x - 1), # top 3
-          rep("#FDE725FF", 1) # top 4
-        )
-      } else if (lcsm_colours == FALSE) {
-        lcsm_colour_matrix <- "white"
-      }
     }
 
-    if (return_layout_from_lavaan_syntax == TRUE) {
+    if (isTRUE(return_layout_from_lavaan_syntax)) {
       return(layout_from_lavaan_syntax)
-    } else if (return_layout_from_lavaan_syntax == FALSE) {
-      graph <- semPlot::semPaths(
-        object = lavaan_object,
-        layout = layout_from_lavaan_syntax,
-        what = what,
-        color = lcsm_colour_matrix,
-        whatLabels = whatLabels,
-        edge.width = edge.width,
-        node.width = node.width,
-        border.width = border.width,
-        fixedStyle = fixedStyle,
-        freeStyle = freeStyle,
-        residuals = residuals,
-        label.scale = label.scale,
-        sizeMan = sizeMan,
-        sizeLat = sizeLat,
-        intercepts = intercepts,
-        fade = fade,
-        nCharNodes = 0,
-        nCharEdges = 0,
-        edge.label.cex = edge.label.cex,
-        DoNotPlot = TRUE,
-        ...
-      )
     }
-  } else if (is.null(layout) == FALSE) {
-    graph <- semPlot::semPaths(
-      object = lavaan_object,
-      layout = layout,
-      what = what,
-      color = lcsm_colour_matrix,
-      whatLabels = whatLabels,
-      edge.width = edge.width,
-      node.width = node.width,
-      border.width = border.width,
-      fixedStyle = fixedStyle,
-      freeStyle = freeStyle,
-      residuals = residuals,
-      label.scale = label.scale,
-      sizeMan = sizeMan,
-      sizeLat = sizeLat,
-      intercepts = intercepts,
-      fade = fade,
-      nCharNodes = 0,
-      nCharEdges = 0,
-      edge.label.cex = edge.label.cex,
-      DoNotPlot = TRUE,
-      ...
-    )
+    layout_to_plot <- layout_from_lavaan_syntax
+  } else {
+    layout_to_plot <- layout
   }
 
+  if (isTRUE(lcsm_colours)) {
+    lcsm_colour_matrix <- build_lcsm_colours(
+      lavaan_object = lavaan_object,
+      nodes = nodes,
+      intercepts = intercepts
+    )
+  } else {
+    lcsm_colour_matrix <- "white"
+  }
+
+  graph <- semPlot::semPaths(
+    object = lavaan_object,
+    layout = layout_to_plot,
+    what = what,
+    color = lcsm_colour_matrix,
+    whatLabels = whatLabels,
+    edge.width = edge.width,
+    node.width = node.width,
+    border.width = border.width,
+    fixedStyle = fixedStyle,
+    freeStyle = freeStyle,
+    residuals = residuals,
+    label.scale = label.scale,
+    sizeMan = sizeMan,
+    sizeLat = sizeLat,
+    intercepts = intercepts,
+    fade = fade,
+    nCharNodes = 0,
+    nCharEdges = 0,
+    edge.label.cex = edge.label.cex,
+    DoNotPlot = TRUE,
+    ...
+  )
 
   # aww where did I get this from, must have googled it
   graph$graphAttributes$Edges$curve <- ifelse(graph$Edgelist$bidir, curve_covar, 0)
 
   # Create plot
   plot(graph)
+}
+
+# Extract observed, latent true score, latent change score, and change factor
+# node names from a lavaan parameter table without assuming variable prefixes.
+extract_lcsm_nodes <- function(lavaan_pt, lcsm) {
+  meas <- lavaan_pt[lavaan_pt$op == "=~", c("lhs", "rhs"), drop = FALSE]
+  meas <- meas[!duplicated(meas), , drop = FALSE]
+
+  lts_edges <- meas[!(meas$rhs %in% meas$lhs), , drop = FALSE]
+  all_lts <- unique(lts_edges$lhs)
+  if (length(all_lts) == 0L) {
+    stop("Could not identify latent true score variables from model syntax.")
+  }
+
+  lcs_edges <- meas[meas$rhs %in% all_lts, , drop = FALSE]
+  all_lcs <- unique(lcs_edges$lhs)
+  cf_edges <- meas[meas$rhs %in% all_lcs, , drop = FALSE]
+
+  if (lcsm == "univariate") {
+    x_lts <- all_lts
+    y_lts <- character(0)
+  } else {
+    autoreg <- lavaan_pt[
+      lavaan_pt$op == "~" &
+        lavaan_pt$lhs %in% all_lts &
+        lavaan_pt$rhs %in% all_lts,
+      c("lhs", "rhs"),
+      drop = FALSE
+    ]
+
+    x_set <- all_lts[1L]
+    repeat {
+      neighbors <- c(
+        autoreg$lhs[autoreg$rhs %in% x_set],
+        autoreg$rhs[autoreg$lhs %in% x_set]
+      )
+      next_set <- union(x_set, neighbors)
+      if (length(next_set) == length(x_set)) {
+        break
+      }
+      x_set <- next_set
+    }
+
+    x_lts <- all_lts[all_lts %in% x_set]
+    y_lts <- all_lts[!(all_lts %in% x_set)]
+    if (length(y_lts) == 0L) {
+      stop("Could not identify two constructs for bivariate LCSM.")
+    }
+  }
+
+  collect_construct <- function(lts) {
+    mani <- lts_edges$rhs[match(lts, lts_edges$lhs)]
+    lcs <- unique(lcs_edges$lhs[lcs_edges$rhs %in% lts])
+    cf <- unique(cf_edges$lhs[cf_edges$rhs %in% lcs])
+    list(mani = mani, lts = lts, lcs = lcs, cf = cf)
+  }
+
+  list(
+    x = collect_construct(x_lts),
+    y = if (lcsm == "bivariate") collect_construct(y_lts) else NULL
+  )
+}
+
+# Map LCSM node roles to colours aligned with semPlot::semPaths node ordering.
+build_lcsm_colours <- function(lavaan_object, nodes, intercepts) {
+  role_colours <- character(0)
+  for (construct in list(nodes$x, nodes$y)) {
+    if (is.null(construct)) {
+      next
+    }
+    role_colours[construct$mani] <- "white"
+    role_colours[construct$lts] <- "#56C667FF"
+    role_colours[construct$lcs] <- "#2D718EFF"
+    role_colours[construct$cf] <- "#FDE725FF"
+  }
+
+  vars <- semPlot::semPlotModel(lavaan_object)@Vars
+  colours <- unname(role_colours[vars$name])
+  colours[is.na(colours)] <- "white"
+
+  if (isTRUE(intercepts)) {
+    return(list(
+      man = colours[vars$manifest],
+      lat = colours[!vars$manifest]
+    ))
+  }
+  colours
+}
+
+# Build the four padded layout rows for one construct in a bivariate LCSM.
+build_bivariate_rows <- function(construct, max_timepoints) {
+  tp <- length(construct$mani)
+  list(
+    mani = c(NA, NA, construct$mani, rep(NA, max_timepoints - tp)),
+    lts = c(NA, NA, construct$lts, rep(NA, max_timepoints - tp)),
+    lcs = c(NA, NA, NA, construct$lcs, rep(NA, max(0L, max_timepoints - 1L - length(construct$lcs)))),
+    cf = c(NA, construct$cf, rep(NA, max(0L, max_timepoints + 1L - length(construct$cf))))
+  )
 }
